@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>节日壁纸日历</title>
+<style>
+    :root {
+        --glass: rgba(255, 255, 255, 0.82);
+        --glass-strong: rgba(255, 255, 255, 0.92);
+        --text: #1d1d1f;
+        --text-sub: #6e6e73;
+        --accent: #007aff;
+        --red: #ff3b30;
+        --shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+        --radius: 22px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+        color: var(--text);
+        min-height: 100vh;
+        overflow-x: hidden;
+        background: #eef2f8;
+    }
+    /* ===== 全屏壁纸背景层 ===== */
+    #bg {
+        position: fixed; inset: 0; z-index: 0;
+        background-size: cover; background-position: center;
+        transition: background-image 0.6s ease, opacity 0.5s ease;
+        overflow: hidden;
+    }
+    #bg .veil {
+        position: absolute; inset: 0;
+        background: linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.34) 55%, rgba(255,255,255,0.55) 100%);
+    }
+    #bg.night .veil {
+        background: linear-gradient(180deg, rgba(10,14,30,0.28) 0%, rgba(10,14,30,0.18) 55%, rgba(10,14,30,0.42) 100%);
+    }
+    /* 漂浮光斑 */
+    #bg .orb {
+        position: absolute; border-radius: 50%; filter: blur(40px); opacity: 0.35;
+        animation: float 14s ease-in-out infinite;
+    }
+    @keyframes float {
+        0%,100% { transform: translate(0,0) scale(1); }
+        50% { transform: translate(30px,-40px) scale(1.15); }
+    }
+    /* 节日主题漂浮装饰 */
+    #festDeco {
+        position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden;
+    }
+    #festDeco .deco-emoji {
+        position: absolute; font-size: 26px; opacity: 0;
+        animation: drift linear infinite;
+    }
+    @keyframes drift {
+        0% { transform: translateY(105vh) rotate(0deg); opacity: 0; }
+        10% { opacity: 0.7; }
+        90% { opacity: 0.7; }
+        100% { transform: translateY(-10vh) rotate(320deg); opacity: 0; }
+    }
+    /* ===== 主容器 ===== */
+    .app {
+        position: relative; z-index: 2;
+        max-width: 1180px; margin: 0 auto; padding: 32px 24px 48px;
+        min-height: 100vh; display: flex; flex-direction: column;
+    }
+    .topbar {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 16px; margin-bottom: 28px; flex-wrap: wrap;
+    }
+    .brand {
+        display: flex; align-items: center; gap: 12px;
+        padding: 8px 18px 8px 8px; border-radius: 16px;
+        background: var(--glass); backdrop-filter: blur(24px) saturate(160%);
+        border: 1px solid rgba(255,255,255,0.65);
+        box-shadow: 0 6px 20px rgba(0,0,0,0.10);
+    }
+    .brand-icon {
+        width: 46px; height: 46px; border-radius: 14px;
+        background: var(--glass-strong); backdrop-filter: blur(20px);
+        display: grid; place-items: center; font-size: 24px;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.10);
+    }
+    .brand h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; }
+    .brand p { font-size: 12px; color: var(--text-sub); margin-top: 2px; }
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+        border: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
+        padding: 10px 16px; border-radius: 12px;
+        background: var(--glass-strong); backdrop-filter: blur(20px); color: var(--text);
+        box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+        transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
+        display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { transform: translateY(-1px); background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
+    .btn:active { transform: translateY(0); }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn.primary:hover { background: #0069d9; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    /* ===== 布局 ===== */
+    .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr); gap: 22px; align-items: start; }
+    .card {
+        background: var(--glass); backdrop-filter: blur(26px) saturate(160%);
+        border: 1px solid rgba(255,255,255,0.65); border-radius: var(--radius);
+        box-shadow: var(--shadow);
+    }
+    /* ===== 日历卡片 ===== */
+    .cal-card { padding: 24px 26px 26px; }
+    .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    .cal-title { display: flex; align-items: baseline; gap: 10px; }
+    .cal-title .ym { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; }
+    .cal-title .lunar-year { font-size: 13px; color: var(--text-sub); font-weight: 500; }
+    .cal-nav { display: flex; gap: 6px; }
+    .icon-btn {
+        width: 34px; height: 34px; border-radius: 10px; border: none; cursor: pointer;
+        background: rgba(255,255,255,0.75); color: var(--text); font-size: 16px;
+        display: grid; place-items: center; transition: background 0.15s, transform 0.15s;
+    }
+    .icon-btn:hover { background: #fff; transform: translateY(-1px); }
+    .icon-btn.today { width: auto; padding: 0 12px; font-size: 12px; font-weight: 600; }
+    .cal-weekdays, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+    .cal-weekdays { margin-bottom: 8px; }
+    .cal-weekdays div {
+        text-align: center; font-size: 12px; font-weight: 600; color: var(--text-sub); padding: 6px 0;
+    }
+    .cal-weekdays div.wk { color: var(--red); }
+    .cell {
+        min-height: 74px; border-radius: 13px; padding: 8px 6px 6px;
+        display: flex; flex-direction: column; align-items: center; gap: 3px;
+        cursor: pointer; transition: background 0.15s, transform 0.12s;
+        border: 1.5px solid transparent;
+    }
+    .cell:hover { background: rgba(255,255,255,0.7); transform: translateY(-1px); }
+    .cell.out { opacity: 0.32; }
+    .cell .d { font-size: 17px; font-weight: 600; line-height: 1.1; }
+    .cell .sub { font-size: 10px; color: var(--text-sub); line-height: 1.2; text-align: center; white-space: nowrap; }
+    .cell .sub.fest { color: var(--red); font-weight: 700; }
+    .cell .sub.term { color: #1a8a5a; font-weight: 600; }
+    .cell.today { background: rgba(0,122,255,0.10); border-color: rgba(0,122,255,0.35); }
+    .cell.today .d { color: var(--accent); }
+    .cell.selected { background: var(--accent); border-color: var(--accent); }
+    .cell.selected .d, .cell.selected .sub, .cell.selected .sub.fest, .cell.selected .sub.term { color: #fff; }
+    .cell.has-wallpaper .d::after {
+        content: ''; position: absolute; margin-left: 2px; margin-top: -2px;
+        width: 5px; height: 5px; border-radius: 50%; background: #ff9500;
+    }
+    .cell .d { position: relative; }
+    .cell.selected.has-wallpaper .d::after { background: #fff; }
+    /* ===== 侧栏 ===== */
+    .side { display: flex; flex-direction: column; gap: 18px; }
+    .hero-card { padding: 24px; position: relative; overflow: hidden; }
+    .hero-badge {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 999px;
+        background: rgba(0,122,255,0.12); color: var(--accent); margin-bottom: 14px;
+    }
+    .hero-badge.fest { background: rgba(255,59,48,0.12); color: var(--red); }
+    .hero-date { font-size: 32px; font-weight: 700; letter-spacing: -0.6px; line-height: 1.2; }
+    .hero-lunar { font-size: 15px; color: var(--text-sub); margin-top: 6px; }
+    .hero-greet { font-size: 18px; font-weight: 700; margin-top: 16px; }
+    .hero-wall { font-size: 12px; color: var(--text-sub); margin-top: 6px; line-height: 1.5; }
+    .hero-actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+    .date-picker-row { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(0,0,0,0.07); }
+    .date-picker-row label { display: block; font-size: 12px; color: var(--text-sub); margin-bottom: 8px; font-weight: 600; }
+    .date-picker-row input {
+        width: 100%; font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 10px;
+        border: 1px solid rgba(0,0,0,0.12); background: rgba(255,255,255,0.9); color: var(--text);
+    }
+    /* ===== 画廊 ===== */
+    .gallery-card { padding: 20px 22px 22px; }
+    .gallery-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .gallery-head h2 { font-size: 16px; font-weight: 700; }
+    .gallery-head span { font-size: 11px; color: var(--text-sub); }
+    .gallery-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .g-item {
+        border: 1.5px solid rgba(0,0,0,0.06); border-radius: 12px; overflow: hidden;
+        cursor: pointer; background: rgba(255,255,255,0.7); transition: transform 0.15s, border-color 0.15s;
+    }
+    .g-item:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .g-item.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(0,122,255,0.18); }
+    .g-thumb { height: 62px; background-size: cover; background-position: center; display: grid; place-items: center; font-size: 24px; }
+    .g-meta { padding: 7px 9px; display: flex; align-items: center; justify-content: space-between; }
+    .g-name { font-size: 12px; font-weight: 700; }
+    .g-tag { font-size: 9px; color: #fff; background: #ff9500; padding: 2px 6px; border-radius: 6px; font-weight: 700; }
+    .g-tag.grad { background: #8e8e93; }
+    .tip { font-size: 11px; color: var(--text-sub); line-height: 1.6; margin-top: 14px; }
+    .footer { margin-top: auto; padding-top: 28px; text-align: center; font-size: 11px; color: rgba(80,80,90,0.7); }
+    @media (max-width: 860px) {
+        .layout { grid-template-columns: 1fr; }
+        .app { padding: 20px 14px 36px; }
+        .cal-card { padding: 18px 14px; }
+        .cell { min-height: 62px; }
+    }
+</style>
+</head>
+<body>
+<div id="bg"><div class="veil"></div></div>
+<div id="festDeco"></div>
+
+<div class="app">
+    <div class="topbar">
+        <div class="brand">
+            <div class="brand-icon">📅</div>
+            <div>
+                <h1>节日壁纸日历</h1>
+                <p>根据当天节日自动切换背景壁纸 · 农历 / 节气 / 节日</p>
+            </div>
+        </div>
+        <div class="top-actions">
+            <button class="btn" id="btnToday">🔄 回到今天</button>
+            <button class="btn primary" id="btnDownload">⬇️ 下载壁纸</button>
+        </div>
+    </div>
+
+    <div class="layout">
+        <section class="card cal-card">
+            <div class="cal-head">
+                <div class="cal-title">
+                    <span class="ym" id="calYM">—</span>
+                    <span class="lunar-year" id="calLunarYear"></span>
+                </div>
+                <div class="cal-nav">
+                    <button class="icon-btn today" id="btnThisMonth">今天</button>
+                    <button class="icon-btn" id="btnPrev" title="上个月">‹</button>
+                    <button class="icon-btn" id="btnNext" title="下个月">›</button>
+                </div>
+            </div>
+            <div class="cal-weekdays">
+                <div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div class="wk">六</div><div class="wk">日</div>
+            </div>
+            <div class="cal-grid" id="calGrid"></div>
+        </section>
+
+        <aside class="side">
+            <section class="card hero-card">
+                <div class="hero-badge" id="heroBadge">☀️ 日常</div>
+                <div class="hero-date" id="heroDate">—</div>
+                <div class="hero-lunar" id="heroLunar"></div>
+                <div class="hero-greet" id="heroGreet"></div>
+                <div class="hero-wall" id="heroWall"></div>
+                <div class="hero-actions">
+                    <button class="btn" id="btnFollowToday">📌 跟随今天</button>
+                </div>
+                <div class="date-picker-row">
+                    <label for="previewDate">或选择任意日期预览对应节日壁纸</label>
+                    <input type="date" id="previewDate">
+                </div>
+            </section>
+
+            <section class="card gallery-card">
+                <div class="gallery-head">
+                    <h2>节日壁纸库</h2>
+                    <span>点击预览 · 橙标=AI壁纸</span>
+                </div>
+                <div class="gallery-list" id="galleryList"></div>
+                <div class="tip">提示：默认跟随今天自动换壁纸。想看某个节日的效果，点上方壁纸，或用「选择日期」跳到那一天。橙色圆点标记的是有专属 AI 壁纸的节日。</div>
+            </section>
+        </aside>
+    </div>
+
+    <div class="footer">节日壁纸日历 · 农历算法 1900–2100 · 壁纸与页面均本地自包含</div>
+</div>
+
+<script>
+/* ================= 农历 / 节气 / 节日算法（复用自工作台项目） ================= */
+const LUNAR_INFO = [
+    0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
+    0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,
+    0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,
+    0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,
+    0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,
+    0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,
+    0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,
+    0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,
+    0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,
+    0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x055c0,0x0ab60,0x096d5,0x092e0,
+    0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,
+    0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,
+    0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,
+    0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,
+    0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,
+    0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,
+    0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,
+    0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,
+    0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,
+    0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252,
+    0x0d520
+];
+function lunarLeapMonth(y) { return LUNAR_INFO[y - 1900] & 0xf; }
+function lunarLeapDays(y) { return lunarLeapMonth(y) ? ((LUNAR_INFO[y - 1900] & 0x10000) ? 30 : 29) : 0; }
+function lunarMonthDays(y, m) { return (LUNAR_INFO[y - 1900] & (0x10000 >> m)) ? 30 : 29; }
+function lunarYearDays(y) {
+    let sum = 348;
+    for (let i = 0x8000; i > 0x8; i >>= 1) sum += (LUNAR_INFO[y - 1900] & i) ? 1 : 0;
+    return sum + lunarLeapDays(y);
+}
+const L_MONTHS = ['正','二','三','四','五','六','七','八','九','十','冬','腊'];
+const L_DAYS = ['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十',
+                '十一','十二','十三','十四','十五','十六','十七','十八','十九','二十',
+                '廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+const CN_YEARS = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
+const CN_ZODIAC = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+function ganZhiYear(y) {
+    const g = (y - 4) % 10, z = (y - 4) % 12;
+    return CN_YEARS[g] + CN_ZODIAC[z] + '年';
+}
+function solarToLunar(date) {
+    let offset = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(1900, 0, 31)) / 86400000);
+    let i, temp = 0;
+    for (i = 1900; i < 2101 && offset > 0; i++) { temp = lunarYearDays(i); offset -= temp; }
+    if (offset < 0) { offset += temp; i--; }
+    const lY = i, leap = lunarLeapMonth(lY);
+    let isLeap = false;
+    for (i = 1; i < 13 && offset > 0; i++) {
+        if (leap > 0 && i === leap + 1 && !isLeap) { --i; isLeap = true; temp = lunarLeapDays(lY); }
+        else { temp = lunarMonthDays(lY, i); }
+        if (isLeap && i === leap + 1) isLeap = false;
+        offset -= temp;
+    }
+    if (offset === 0 && leap > 0 && i === leap + 1) {
+        if (isLeap) isLeap = false; else { isLeap = true; --i; }
+    }
+    if (offset < 0) { offset += temp; --i; }
+    return { year: lY, month: i, day: offset + 1, isLeap };
+}
+const TERM_INFO = [0, 21208, 42467, 63836, 85337, 107014, 128867, 150921, 173149, 195551,
+                   218072, 240693, 263343, 285989, 308563, 331033, 353350, 375494, 397447,
+                   419210, 440795, 462224, 483532, 504758];
+const TERM_NAMES = ['小寒','大寒','立春','雨水','惊蛰','春分','清明','谷雨','立夏','小满',
+                    '芒种','夏至','小暑','大暑','立秋','处暑','白露','秋分','寒露','霜降',
+                    '立冬','小雪','大雪','冬至'];
+function termOfDay(date) {
+    const m = date.getMonth();
+    for (const n of [m * 2, m * 2 + 1]) {
+        if (n >= 24) continue;
+        const t = new Date(31556925974.7 * (date.getFullYear() - 1900) + TERM_INFO[n] * 60000 + Date.UTC(1900, 0, 6, 2, 5));
+        if (t.getUTCDate() === date.getDate()) return TERM_NAMES[n];
+    }
+    return null;
+}
+const SOLAR_FEST = { '1-1':'元旦','2-14':'情人节','3-8':'妇女节','3-12':'植树节',
+                     '5-1':'劳动节','5-4':'青年节','6-1':'儿童节','7-1':'建党节',
+                     '8-1':'建军节','9-10':'教师节','10-1':'国庆节','12-25':'圣诞节' };
+const LUNAR_FEST = { '1-1':'春节','1-15':'元宵节','2-2':'龙抬头','5-5':'端午节',
+                     '7-7':'七夕','8-15':'中秋节','9-9':'重阳节','12-8':'腊八节' };
+/** 返回 {fest, term, lunar} —— 节日 > 节气 > 农历 */
+function dateInfo(date) {
+    const key = (date.getMonth() + 1) + '-' + date.getDate();
+    const fest = SOLAR_FEST[key] || null;
+    const term = termOfDay(date);
+    const l = solarToLunar(date);
+    const lfest = (!l.isLeap && LUNAR_FEST[l.month + '-' + l.day]) || null;
+    return { fest, term, lfest, lunar: l, name: fest || lfest || (term === '清明' ? '清明' : null) };
+}
+
+/* ================= 节日壁纸配置 ================= */
+const FESTIVALS = {
+    '春节':   { file:'wallpapers/spring.png',     grad:'linear-gradient(135deg,#8b1a1a,#d84315,#ffab40)', tag:'🧨', greet:'新春大吉 · 辞旧迎新', emojis:['🧨','🏮','🧧','🎉'],  night:true },
+    '元宵节': { file:'wallpapers/lantern.png',    grad:'linear-gradient(135deg,#1b2a5b,#3d3b7a,#e8a04b)', tag:'🏮', greet:'元宵快乐 · 花好月圆', emojis:['🏮','🌕','✨'],        night:true },
+    '情人节': { file:'wallpapers/valentine.png',  grad:'linear-gradient(135deg,#f8bbd0,#f06292,#ffe0e6)', tag:'💝', greet:'情人节快乐 · 甜蜜相伴', emojis:['💗','🌹','💝'],      night:false },
+    '端午节': { file:'wallpapers/dragonboat.png', grad:'linear-gradient(135deg,#1b5e4a,#2e8b6e,#a8e6cf)', tag:'🥟', greet:'端午安康 · 粽叶飘香', emojis:['🥟','🍃','🐉'],      night:false },
+    '七夕':   { file:'wallpapers/qixi.png',       grad:'linear-gradient(135deg,#231b4a,#4a2c7a,#c99bd6)', tag:'💞', greet:'七夕快乐 · 星河相会', emojis:['💞','⭐','🌌'],      night:true },
+    '中秋节': { file:'wallpapers/midautumn.png',  grad:'linear-gradient(135deg,#1a2444,#3a3e6b,#f0b95b)', tag:'🥮', greet:'中秋团圆 · 月满人圆', emojis:['🌕','🥮','🏮'],      night:true },
+    '国庆节': { file:'wallpapers/national.png',   grad:'linear-gradient(135deg,#a31515,#d32f2f,#ffca28)', tag:'🎊', greet:'国庆快乐 · 举国同庆', emojis:['🎊','🎆','⭐'],      night:false },
+    '圣诞节': { file:'wallpapers/christmas.png',  grad:'linear-gradient(135deg,#12362a,#1e5c43,#e8c87a)', tag:'🎄', greet:'圣诞快乐 · 温暖平安', emojis:['🎄','❄️','🎁'],      night:true },
+    /* 渐变兜底节日 */
+    '元旦':   { file:null, grad:'linear-gradient(135deg,#1e3c72,#2a5298,#ffd194)', tag:'🎉', greet:'元旦快乐 · 万象更新', emojis:['🎉','✨','🎊'], night:true },
+    '妇女节': { file:null, grad:'linear-gradient(135deg,#f3a6c0,#f78fb3,#ffe3ec)', tag:'🌷', greet:'女神节快乐', emojis:['🌷','💐','🌸'], night:false },
+    '植树节': { file:null, grad:'linear-gradient(135deg,#2e7d32,#66bb6a,#c8e6c9)', tag:'🌱', greet:'植树节 · 绿意盎然', emojis:['🌱','🌳','☘️'], night:false },
+    '清明':   { file:null, grad:'linear-gradient(135deg,#375623,#7cb342,#dcedc8)', tag:'🌿', greet:'清明时节 · 春和景明', emojis:['🌿','🍃','🌧️'], night:false },
+    '劳动节': { file:null, grad:'linear-gradient(135deg,#e65100,#fb8c00,#ffe0b2)', tag:'🛠️', greet:'劳动节快乐', emojis:['🛠️','🌻','✨'], night:false },
+    '青年节': { file:null, grad:'linear-gradient(135deg,#c62828,#ef5350,#ffcc80)', tag:'🔥', greet:'青年节 · 正当燃', emojis:['🔥','⭐','🚩'], night:false },
+    '儿童节': { file:null, grad:'linear-gradient(135deg,#29b6f6,#81d4fa,#fff59d)', tag:'🎈', greet:'儿童节快乐 · 童心未泯', emojis:['🎈','🍭','🧸'], night:false },
+    '教师节': { file:null, grad:'linear-gradient(135deg,#f9a825,#fbc02d,#fff3e0)', tag:'🌻', greet:'教师节快乐 · 桃李芬芳', emojis:['🌻','📖','🌸'], night:false },
+    '建党节': { file:null, grad:'linear-gradient(135deg,#b71c1c,#e53935,#ffc107)', tag:'🚩', greet:'建党节 · 不忘初心', emojis:['🚩','⭐','✨'], night:false },
+    '建军节': { file:null, grad:'linear-gradient(135deg,#8e0000,#c62828,#ffb300)', tag:'🎖️', greet:'建军节 · 致敬军人', emojis:['🎖️','⭐','🛡️'], night:false },
+    '重阳节': { file:null, grad:'linear-gradient(135deg,#8d6e63,#bcaaa4,#ffe0b2)', tag:'🌼', greet:'重阳安康 · 登高望远', emojis:['🌼','🍂','🍵'], night:false },
+    '腊八节': { file:null, grad:'linear-gradient(135deg,#5d4037,#8d6e63,#ffcc80)', tag:'🥣', greet:'腊八快乐 · 暖粥迎年', emojis:['🥣','🌾','🔥'], night:false },
+    '龙抬头': { file:null, grad:'linear-gradient(135deg,#1a5b6e,#26a69a,#b2ebf2)', tag:'🐉', greet:'龙抬头 · 鸿运当头', emojis:['🐉','✨','🌤️'], night:false }
+};
+const DAILY = {
+    grad:'linear-gradient(135deg,#a1c4fd 0%,#c2e9fb 45%,#fbc2eb 100%)',
+    tag:'☀️', greet:'', emojis:[], night:false
+};
+const WALLPAPER_FESTS = Object.keys(FESTIVALS).filter(k => FESTIVALS[k].file);
+
+/* ================= 状态 ================= */
+let viewDate = new Date();          // 当前展示/预览的日期（决定壁纸与日历）
+let calY = viewDate.getFullYear(), calM = viewDate.getMonth();
+let followToday = true;             // 是否跟随今天
+
+/* ================= 背景与装饰 ================= */
+function applyBackground(festName) {
+    const bg = document.getElementById('bg');
+    const cfg = festName ? FESTIVALS[festName] : DAILY;
+    bg.classList.toggle('night', !!cfg.night);
+    // 清掉旧光斑
+    bg.querySelectorAll('.orb').forEach(o => o.remove());
+    const c1 = cfg.grad.match(/#[0-9a-f]{6}/i);
+    const orbs = [
+        { c: c1 ? c1[0] : '#ffffff', s: 320, x: '8%', y: '12%', d: 0 },
+        { c: '#ffffff', s: 240, x: '78%', y: '68%', d: 3 }
+    ];
+    orbs.forEach(o => {
+        const el = document.createElement('div');
+        el.className = 'orb';
+        el.style.cssText = `width:${o.s}px;height:${o.s}px;left:${o.x};top:${o.y};background:${o.c};animation-delay:${o.d}s`;
+        bg.appendChild(el);
+    });
+    if (cfg.file) {
+        bg.style.backgroundImage = `url("${cfg.file}")`;
+    } else {
+        bg.style.backgroundImage = cfg.grad;
+    }
+    renderDeco(cfg.emojis || []);
+}
+let decoTimer = null;
+function renderDeco(emojis) {
+    const box = document.getElementById('festDeco');
+    box.innerHTML = '';
+    if (decoTimer) clearInterval(decoTimer);
+    if (!emojis.length) return;
+    function spawn() {
+        const el = document.createElement('div');
+        el.className = 'deco-emoji';
+        el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+        el.style.left = (Math.random() * 92 + 4) + '%';
+        el.style.fontSize = (20 + Math.random() * 18) + 'px';
+        el.style.animationDuration = (9 + Math.random() * 7) + 's';
+        box.appendChild(el);
+        el.addEventListener('animationend', () => el.remove());
+    }
+    for (let i = 0; i < 5; i++) setTimeout(spawn, i * 350);
+    decoTimer = setInterval(spawn, 1400);
+}
+
+/* ================= 日历渲染 ================= */
+function fmtCellSub(date) {
+    const info = dateInfo(date);
+    if (info.fest) return { text: info.fest, cls: 'fest', wp: !!FESTIVALS[info.fest] };
+    if (info.lfest) return { text: info.lfest, cls: 'fest', wp: !!FESTIVALS[info.lfest] };
+    if (info.term) return { text: info.term, cls: 'term', wp: info.term === '清明' };
+    if (info.lunar.day === 1) return { text: (info.lunar.isLeap ? '闰' : '') + L_MONTHS[info.lunar.month - 1] + '月', cls: '', wp: false };
+    return { text: L_DAYS[info.lunar.day - 1], cls: '', wp: false };
+}
+function sameDay(a, b) { return a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+function renderCalendar() {
+    document.getElementById('calYM').textContent = calY + '年 ' + (calM + 1) + '月';
+    const l = solarToLunar(new Date(calY, calM, 1));
+    document.getElementById('calLunarYear').textContent = ganZhiYear(calY) + ' · 农历' + L_MONTHS[l.month - 1] + '月';
+    const grid = document.getElementById('calGrid');
+    grid.innerHTML = '';
+    const first = new Date(calY, calM, 1);
+    const startOffset = (first.getDay() + 6) % 7; // 周一起始
+    const daysInMonth = new Date(calY, calM + 1, 0).getDate();
+    const today = new Date();
+    const total = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+    for (let i = 0; i < total; i++) {
+        const d = new Date(calY, calM, 1 - startOffset + i);
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        if (d.getMonth() !== calM) cell.classList.add('out');
+        if (sameDay(d, today)) cell.classList.add('today');
+        if (sameDay(d, viewDate)) cell.classList.add('selected');
+        const sub = fmtCellSub(d);
+        if (sub.wp) cell.classList.add('has-wallpaper');
+        const dd = document.createElement('div'); dd.className = 'd'; dd.textContent = d.getDate();
+        const ss = document.createElement('div'); ss.className = 'sub ' + sub.cls; ss.textContent = sub.text;
+        cell.appendChild(dd); cell.appendChild(ss);
+        cell.addEventListener('click', () => {
+            viewDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+            followToday = sameDay(viewDate, today);
+            calY = viewDate.getFullYear(); calM = viewDate.getMonth();
+            refresh();
+        });
+        grid.appendChild(cell);
+    }
+}
+
+/* ================= 侧栏信息 ================= */
+function renderHero() {
+    const info = dateInfo(viewDate);
+    const fest = info.name;
+    const cfg = fest ? FESTIVALS[fest] : DAILY;
+    const badge = document.getElementById('heroBadge');
+    badge.className = 'hero-badge' + (fest ? ' fest' : '');
+    badge.textContent = (cfg.tag || '☀️') + ' ' + (fest || '日常');
+    const wd = ['日','一','二','三','四','五','六'][viewDate.getDay()];
+    document.getElementById('heroDate').textContent = `${viewDate.getMonth() + 1}月${viewDate.getDate()}日 · 周${wd}`;
+    const l = info.lunar;
+    document.getElementById('heroLunar').textContent =
+        `${ganZhiYear(viewDate.getFullYear())} 农历${(l.isLeap ? '闰' : '') + L_MONTHS[l.month - 1] + '月' + L_DAYS[l.day - 1]}` +
+        (info.term ? ' · ' + info.term : '');
+    document.getElementById('heroGreet').textContent = cfg.greet || '今天没有节日，享受平凡而美好的一天 🌿';
+    document.getElementById('heroWall').textContent = cfg.file
+        ? '🖼️ 正在显示专属 AI 节日壁纸：' + fest + '（可下载）'
+        : (fest ? '🎨 正在显示「' + fest + '」主题渐变背景' : '🌤️ 正在显示日常渐变背景');
+    const btnDl = document.getElementById('btnDownload');
+    btnDl.disabled = !cfg.file;
+    btnDl.textContent = cfg.file ? '⬇️ 下载「' + fest + '」壁纸' : '⬇️ 下载壁纸（仅节日壁纸）';
+    document.getElementById('btnFollowToday').style.display = followToday ? 'none' : 'inline-flex';
+    document.getElementById('previewDate').value =
+        viewDate.getFullYear() + '-' + String(viewDate.getMonth() + 1).padStart(2, '0') + '-' + String(viewDate.getDate()).padStart(2, '0');
+}
+
+/* ================= 壁纸画廊 ================= */
+function buildFestivalDateMap() {
+    // 遍历当前年份，找到每个节日第一次出现的日期，供画廊点击跳转
+    const y = viewDate.getFullYear();
+    const map = {};
+    const cur = new Date(y, 0, 1);
+    const end = new Date(y, 11, 31);
+    while (cur <= end) {
+        const name = dateInfo(cur).name;
+        if (name && FESTIVALS[name] && !map[name]) map[name] = new Date(cur);
+        cur.setDate(cur.getDate() + 1);
+    }
+    return map;
+}
+function renderGallery() {
+    const list = document.getElementById('galleryList');
+    list.innerHTML = '';
+    const map = buildFestivalDateMap();
+    const activeName = dateInfo(viewDate).name;
+    const order = ['春节','元宵节','情人节','端午节','七夕','中秋节','国庆节','圣诞节','元旦','妇女节','植树节','清明','劳动节','儿童节','教师节','重阳节'];
+    order.forEach(name => {
+        const cfg = FESTIVALS[name];
+        if (!cfg) return;
+        const item = document.createElement('div');
+        item.className = 'g-item' + (activeName === name ? ' active' : '');
+        const thumb = document.createElement('div');
+        thumb.className = 'g-thumb';
+        thumb.style.backgroundImage = cfg.file ? `url("${cfg.file}")` : cfg.grad;
+        thumb.style.backgroundSize = 'cover';
+        thumb.style.backgroundPosition = 'center';
+        thumb.textContent = cfg.file ? '' : cfg.tag;
+        const meta = document.createElement('div'); meta.className = 'g-meta';
+        const nm = document.createElement('span'); nm.className = 'g-name'; nm.textContent = name;
+        const tg = document.createElement('span'); tg.className = 'g-tag' + (cfg.file ? '' : ' grad'); tg.textContent = cfg.file ? '壁纸' : '渐变';
+        meta.appendChild(nm); meta.appendChild(tg);
+        item.appendChild(thumb); item.appendChild(meta);
+        item.addEventListener('click', () => {
+            const d = map[name];
+            if (d) {
+                viewDate = d; followToday = false;
+                calY = d.getFullYear(); calM = d.getMonth();
+                refresh();
+            }
+        });
+        list.appendChild(item);
+    });
+}
+
+/* ================= 刷新全部 ================= */
+function refresh() {
+    const name = dateInfo(viewDate).name;
+    applyBackground(name);
+    renderCalendar();
+    renderHero();
+    renderGallery();
+}
+
+/* ================= 事件绑定 ================= */
+document.getElementById('btnPrev').addEventListener('click', () => {
+    calM--; if (calM < 0) { calM = 11; calY--; } renderCalendar();
+});
+document.getElementById('btnNext').addEventListener('click', () => {
+    calM++; if (calM > 11) { calM = 0; calY++; } renderCalendar();
+});
+function goToday() {
+    viewDate = new Date(); followToday = true;
+    calY = viewDate.getFullYear(); calM = viewDate.getMonth();
+    refresh();
+}
+document.getElementById('btnToday').addEventListener('click', goToday);
+document.getElementById('btnThisMonth').addEventListener('click', goToday);
+document.getElementById('btnFollowToday').addEventListener('click', goToday);
+document.getElementById('previewDate').addEventListener('change', (e) => {
+    const parts = e.target.value.split('-').map(Number);
+    if (parts.length === 3 && parts[0]) {
+        viewDate = new Date(parts[0], parts[1] - 1, parts[2]);
+        followToday = sameDay(viewDate, new Date());
+        calY = viewDate.getFullYear(); calM = viewDate.getMonth();
+        refresh();
+    }
+});
+document.getElementById('btnDownload').addEventListener('click', () => {
+    const name = dateInfo(viewDate).name;
+    const cfg = name ? FESTIVALS[name] : null;
+    if (!cfg || !cfg.file) return;
+    const a = document.createElement('a');
+    a.href = cfg.file;
+    a.download = name + '-壁纸.png';
+    document.body.appendChild(a); a.click(); a.remove();
+});
+
+/* ================= 初始化 ================= */
+refresh();
+// 每分钟检查是否跨过零点，若处于「跟随今天」模式则自动更新壁纸
+setInterval(() => {
+    if (followToday && !sameDay(viewDate, new Date())) goToday();
+}, 60000);
+</script>
+</body>
+</html>
